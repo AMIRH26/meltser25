@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>25meltser · השם בונה</title>
+<meta name="robots" content="noindex,nofollow">
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f1ea;color:#1d232b;font:18px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+@media (prefers-color-scheme:dark){body{background:#14181d;color:#eef1f4}}</style></head><body>
+<p>רגע… · Un instant…</p>
+<script>
+/* Seen only when the service worker did not answer for app/ (first opening, cleared data, a browser slow to start it).
+   It starts the service worker and opens the app once more; if that fails too, back to the code page with the letter [s]. */
+(function(){
+  var n=0; try{ n=+(sessionStorage.getItem('hbs')||0); sessionStorage.setItem('hbs',String(n+1)); }catch(e){ n=9; }
+  function back(){ try{ sessionStorage.removeItem('hbs'); }catch(e){} location.replace('../?r=1&w=s'); }
+  if(n>=1||!('serviceWorker' in navigator)){ back(); return; }
+  var wait=function(ms){ return new Promise(function(r){ setTimeout(r,ms); }); };
+  Promise.resolve().then(function(){ return navigator.serviceWorker.register('../sw.js',{scope:'../'}); })
+    .then(function(){ return Promise.race([navigator.serviceWorker.ready,wait(5000)]); })
+    .then(function(){ if(navigator.serviceWorker.controller) return;
+      return new Promise(function(r){ navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}); setTimeout(r,3000); }); })
+    .then(function(){ location.reload(); },back);
+})();
+</script>
+</body></html>

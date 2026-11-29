@@ -44,10 +44,20 @@ function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('hb',1); 
 async function getK(){ try{ const d=await idb(); return await new Promise(r=>{ const q=d.transaction('k').objectStore('k').get('key'); q.onsuccess=()=>r(q.result||null); q.onerror=()=>r(null); }); }catch(e){ return null; } }
 async function putK(v,n){ const d=await idb(); return new Promise((res,rej)=>{ const t=d.transaction('k','readwrite'); if(v==null) t.objectStore('k').delete(n||'key'); else t.objectStore('k').put(v,n||'key'); t.oncomplete=res; t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }); }
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+/* the code as typed, as pasted, or as the end of a link (…/#abcd-efgh-ijkl) */
+const norm=s=>{ s=String(s||''); const i=s.lastIndexOf('#'); if(i>=0) s=s.slice(i+1); return s.replace(/^\s*(c|code)=/i,'').trim().toLowerCase().replace(/[\s\-–—_.]+/g,''); };
+/* a link can carry the code after #: nothing to type. Kept for this tab only, to try once more if the opening is refused. */
+let LINK='';
+try{ const h=norm(decodeURIComponent(location.hash||''));
+  if(/^[a-z0-9]{4,64}$/.test(h)){ LINK=h; try{ sessionStorage.setItem('hbc',h); }catch(e){} try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} }
+  else{ try{ LINK=sessionStorage.getItem('hbc')||''; }catch(e){} }
+}catch(e){}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function swReady(){
   if(!('serviceWorker' in navigator)) throw new Error('nosw');
   await navigator.serviceWorker.register('sw.js',{scope:'./'});
-  await navigator.serviceWorker.ready;
+  /* never wait for ever: if the service worker does not take the page, app/ itself tries again and then says so [s] */
+  await Promise.race([navigator.serviceWorker.ready,wait(6000)]);
   if(!navigator.serviceWorker.controller) await new Promise(r=>{ navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}); setTimeout(r,3000); });
 }
 async function enter(){ await swReady(); if(navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('key-changed'); location.replace('app/'); }
@@ -58,15 +68,17 @@ async function enter(){ await swReady(); if(navigator.serviceWorker.controller) 
   const why=(location.search.match(/[?&]w=([a-z0-9]+)/)||[])[1]||'';
   const k=await getK(); const bytes=k&&(k instanceof Uint8Array||k instanceof ArrayBuffer);
   if(!again && k){ location.replace('app/'); return; }
+  if(LINK && why!=='x'){ try{ sessionStorage.removeItem('hbc'); }catch(e){} $('code').value=LINK; go(); return; }
   if(why==='n') err('יש גרסה חדשה של הגישה: הקלידו את הקוד שלכם עוד פעם אחת. · Tapez votre code encore une fois.');
   else if(why==='x') err('הגישה במכשיר הזה הופסקה. לקוד חדש פנו למנהל הפרויקט. · Accès arrêté sur cet appareil.');
   else if(again && k && !bytes) err('הקלידו את הקוד עוד פעם אחת. · Tapez le code encore une fois.');
   else if(again && k) err('לא הצלחנו לפתוח. בדקו את הרשת, או הקלידו שוב את הקוד. · Réseau ? Sinon retapez le code.'+(why?' ['+why+']':''));
   $('code').focus();
 })();
-$('f').onsubmit=async ev=>{
-  ev.preventDefault(); err('');
-  const code=$('code').value.trim().toLowerCase().replace(/[\s\-–—_.]+/g,'');
+$('f').onsubmit=go;
+async function go(ev){
+  if(ev&&ev.preventDefault) ev.preventDefault(); err('');
+  const code=norm($('code').value);
   if(!code){ err('הקלידו את הקוד. · Tapez le code.'); return; }
   $('go').disabled=true; $('go').textContent='בודק… · Vérification…';
   try{
@@ -95,7 +107,7 @@ $('f').onsubmit=async ev=>{
     await enter();
   }catch(e){ err('אין רשת או שגיאה. נסו שוב. · Pas de réseau, réessayez.'); console.warn(e); }
   finally{ $('go').disabled=false; $('go').textContent='כניסה · Entrer'; }
-};
+}
 })();
 </script>
 </body></html>
