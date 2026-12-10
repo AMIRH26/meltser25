@@ -5,11 +5,11 @@ const SHELL='hb-shell-1', LIBS='hb-libs-1', DATA='hb-data-1';
 const BASE=new URL('./',self.location).href;            // .../<site>/
 const APP=BASE+'app/';
 const APPPATH=new URL(APP).pathname;
-let KEY=null, MAN=null, MANAT=0, REFRESH=null, CUT=false, CUTW='x';
+let KEY=null, MAN=null, MANAT=0, REFRESH=null, CUT=false, CUTW='x', GU=-1; /* GU: end of the free entry on this device (ms), 0 none, -1 not read yet */
 
 self.addEventListener('install',e=>{ e.waitUntil(caches.open(SHELL).then(c=>c.addAll(['./','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png']).catch(()=>{}))); self.skipWaiting(); });
 self.addEventListener('activate',e=>{ e.waitUntil(self.clients.claim()); });
-self.addEventListener('message',e=>{ if(e.data==='key-changed'){ KEY=null; MAN=null; CUT=false; } });
+self.addEventListener('message',e=>{ if(e.data==='key-changed'){ KEY=null; MAN=null; CUT=false; GU=-1; } });
 
 function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('hb',1); r.onupgradeneeded=()=>r.result.createObjectStore('k'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
 async function getKey(){
@@ -22,17 +22,19 @@ async function getKey(){
 }
 /* cut off: this device forgets the key (its own reports and photos stay on it) */
 async function getMe(){ try{ const d=await idb(); return await new Promise(r=>{ const q=d.transaction('k').objectStore('k').get('me'); q.onsuccess=()=>r(q.result||null); q.onerror=()=>r(null); }); }catch(e){ return null; } }
-async function forget(w){ KEY=null; MAN=null; CUT=true; CUTW=w||'x';
+async function forget(w){ KEY=null; MAN=null; CUT=true; CUTW=w||'x'; GU=0;
   try{ const d=await idb(); await new Promise(r=>{ const t=d.transaction('k','readwrite'); t.objectStore('k').delete('key'); t.objectStore('k').delete('me'); t.oncomplete=r; t.onerror=r; t.onabort=r; }); }catch(e){}
   try{ await caches.delete(DATA); const c=await caches.open(SHELL); for(const q of await c.keys()) if(q.url.startsWith(BASE+'e/')) await c.delete(q); }catch(e){} }
 /* with network, at each opening: is this person still allowed? */
 async function checkAccess(){
-  try{ const me=await getMe(); if(!me||!me.i) return;
+  try{ const me=await getMe(); GU=(me&&me.g&&me.u)||0; if(!me||!me.i) return;
     const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),4000);
     const r=await fetch(BASE+'e/k.json',{cache:'no-cache',signal:ctl.signal}); clearTimeout(t);
     if(!r.ok) return; const K=await r.json();
-    if(K&&Array.isArray(K.ok)&&K.ok.length&&!K.ok.includes(me.i)) await forget('x');
+    if(K&&Array.isArray(K.ok)&&K.ok.length&&!K.ok.includes(me.i)) await forget(me.g?'g':'x');
   }catch(e){} }
+/* free entry (the site with no code, until a set time): when the time is reached this device forgets the key, also with no network */
+async function guestOver(){ if(GU<0){ const me=await getMe(); GU=(me&&me.g&&me.u)||0; } return GU>0&&Date.now()>=GU; }
 async function dec(buf){ const k=await getKey(); if(!k) throw new Error('nokey'); const u=new Uint8Array(buf); return crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12)},k,u.subarray(12)); }
 
 /* encrypted file: kept copy first (names change with the content, so a kept copy is never stale), else the network */
@@ -88,6 +90,7 @@ async function blobResp(id){
 async function appFile(rel,isNav){
   const page=(rel===''||rel==='index.html');
   if(page&&isNav){ CUT=false; await checkAccess(); }
+  if(!CUT && await guestOver()) await forget('g');
   if(CUT||!(await getKey())) return isNav?toLogin(CUT?CUTW:'k'):new Response('',{status:401});
   let m; try{ m=await manifest(page); }catch(e){ return isNav?toLogin(CUT?CUTW:'m'):new Response('',{status:503}); }
   if(CUT) return isNav?toLogin(CUTW):new Response('',{status:401});

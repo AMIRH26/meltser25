@@ -53,6 +53,9 @@ try{ const h=norm(decodeURIComponent(location.hash||''));
   else{ try{ LINK=sessionStorage.getItem('hbc')||''; }catch(e){} }
 }catch(e){}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+/* free entry: while e/k.json carries "open" and its time is not reached, the site asks no code (set and ended by the build, see README) */
+let OPEN=null;
+async function openNow(){ try{ const K=await (await fetch('e/k.json',{cache:'no-cache'})).json(); const o=K&&K.open; if(o&&o.c&&o.u&&Date.now()<o.u) return o; }catch(e){} return null; }
 async function swReady(){
   if(!('serviceWorker' in navigator)) throw new Error('nosw');
   await navigator.serviceWorker.register('sw.js',{scope:'./'});
@@ -69,16 +72,25 @@ async function enter(){ await swReady(); if(navigator.serviceWorker.controller) 
   const k=await getK(); const bytes=k&&(k instanceof Uint8Array||k instanceof ArrayBuffer);
   if(!again && k){ location.replace('app/'); return; }
   if(LINK && why!=='x'){ try{ sessionStorage.removeItem('hbc'); }catch(e){} $('code').value=LINK; go(); return; }
-  if(why==='n') err('יש גרסה חדשה של הגישה: הקלידו את הקוד שלכם עוד פעם אחת. · Tapez votre code encore une fois.');
+  /* no code asked: a device with no key enters by itself (twice at most in one tab; after that the button does it) */
+  if(why!=='x'){ OPEN=await openNow();
+    if(OPEN && !k){ let n=0; try{ n=+(sessionStorage.getItem('hbo')||0); sessionStorage.setItem('hbo',String(n+1)); }catch(e){ n=9; }
+      if(n<2){ go(null,OPEN.c); return; } } }
+  if(why==='g') err('הכניסה בלי קוד הסתיימה. הקלידו את הקוד. · L\u2019entrée sans code est finie. Tapez le code.');
+  else if(why==='n') err('יש גרסה חדשה של הגישה: הקלידו את הקוד שלכם עוד פעם אחת. · Tapez votre code encore une fois.');
   else if(why==='x') err('הגישה במכשיר הזה הופסקה. לקוד חדש פנו למנהל הפרויקט. · Accès arrêté sur cet appareil.');
   else if(again && k && !bytes) err('הקלידו את הקוד עוד פעם אחת. · Tapez le code encore une fois.');
   else if(again && k) err('לא הצלחנו לפתוח. בדקו את הרשת, או הקלידו שוב את הקוד. · Réseau ? Sinon retapez le code.'+(why?' ['+why+']':''));
   $('code').focus();
 })();
 $('f').onsubmit=go;
-async function go(ev){
+async function go(ev,auto){
   if(ev&&ev.preventDefault) ev.preventDefault(); err('');
-  const code=norm($('code').value);
+  let code=norm(auto||$('code').value);
+  /* free entry and nothing typed: a device that has a key opens with it, another one enters with no code */
+  if(!code && OPEN && Date.now()<OPEN.u){
+    if(await getK()){ $('go').disabled=true; try{ await enter(); }catch(e){ err('אין רשת או שגיאה. נסו שוב. · Pas de réseau, réessayez.'); } finally{ $('go').disabled=false; } return; }
+    code=OPEN.c; }
   if(!code){ err('הקלידו את הקוד. · Tapez le code.'); return; }
   $('go').disabled=true; $('go').textContent='בודק… · Vérification…';
   try{
@@ -94,7 +106,9 @@ async function go(ev){
       const w=K.u[lid];
       if(w){ const wb=b64(w); const kk=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);
         const body=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:wb.slice(0,12)},kk,wb.slice(12))));
-        fileKey=b64(body.k); me={n:body.n,r:body.r,i:body.i}; }
+        fileKey=b64(body.k); me={n:body.n,r:body.r,i:body.i};
+        /* entry of the free entry: it ends at a set time, on this device too */
+        if(body.g){ me.g=1; me.u=body.u; if(!(Date.now()<body.u)){ err('הכניסה בלי קוד הסתיימה. הקלידו את הקוד. · L\u2019entrée sans code est finie. Tapez le code.'); return; } } }
     }
     if(!fileKey) fileKey=kb; /* the first code of the site (before personal codes) */
     const key=await crypto.subtle.importKey('raw',fileKey,'AES-GCM',true,['decrypt']);
