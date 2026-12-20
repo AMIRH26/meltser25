@@ -77,7 +77,9 @@ async function clean(m){ if(cleaned===m.idx) return; cleaned=m.idx;
     const live=new Set(Object.values(m.files).map(f=>BASE+'e/'+f[0])); const d=await caches.open(DATA);
     for(const req of await d.keys()){ if(!live.has(req.url)) await d.delete(req); } }catch(e){} }
 
-function toLogin(w){ return Response.redirect(BASE+'?r=1'+(w?'&w='+w:''),302); }
+/* a link to one דוח (app/?d=… or ?p=…) keeps it through the code page (the part after # stays by itself) */
+let DLQ='';
+function toLogin(w){ return Response.redirect(BASE+'?r=1'+(w?'&w='+w:'')+DLQ,302); }
 
 async function blobResp(id){
   try{ const d=await new Promise((res,rej)=>{ const r=indexedDB.open('hbdb',1); r.onupgradeneeded=()=>{ const x=r.result; if(!x.objectStoreNames.contains('docs')) x.createObjectStore('docs'); if(!x.objectStoreNames.contains('assets')) x.createObjectStore('assets'); }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
@@ -118,7 +120,8 @@ async function lib(req){
 self.addEventListener('fetch',e=>{
   const req=e.request; if(req.method!=='GET') return;
   const u=new URL(req.url);
-  if(u.href.startsWith(APP)){ const rel=decodeURIComponent(u.pathname.slice(APPPATH.length)); e.respondWith(appFile(rel,req.mode==='navigate')); return; }
+  if(u.href.startsWith(APP)){ const rel=decodeURIComponent(u.pathname.slice(APPPATH.length)); if(req.mode==='navigate'){ DLQ=''; for(const k of ['d','p']){ const v=u.searchParams.get(k); if(v) DLQ+='&'+k+'='+encodeURIComponent(v); } }
+    e.respondWith(appFile(rel,req.mode==='navigate')); return; }
   if(u.href===BASE+'app'){ e.respondWith(Response.redirect(APP,302)); return; }
   if(LIBHOSTS.includes(u.hostname)){ e.respondWith(lib(req)); return; }
   if(u.href.startsWith(BASE) && !u.href.startsWith(BASE+'e/')){

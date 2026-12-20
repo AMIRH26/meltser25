@@ -11,7 +11,7 @@
    It starts the service worker and opens the app once more; if that fails too, back to the code page with the letter [s]. */
 (function(){
   var n=0; try{ n=+(sessionStorage.getItem('hbs')||0); sessionStorage.setItem('hbs',String(n+1)); }catch(e){ n=9; }
-  function back(){ try{ sessionStorage.removeItem('hbs'); }catch(e){} location.replace('../?r=1&w=s'); }
+  function back(){ try{ sessionStorage.removeItem('hbs'); }catch(e){} var q=''; try{ var P=new URLSearchParams(location.search); ['d','p'].forEach(function(k){ if(P.get(k)) q+='&'+k+'='+encodeURIComponent(P.get(k)); }); }catch(e){} location.replace('../?r=1&w=s'+q+(location.hash||'')); }
   if(n>=1||!('serviceWorker' in navigator)){ back(); return; }
   var wait=function(ms){ return new Promise(function(r){ setTimeout(r,ms); }); };
   Promise.resolve().then(function(){ return navigator.serviceWorker.register('../sw.js',{scope:'../'}); })

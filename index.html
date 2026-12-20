@@ -52,6 +52,13 @@ try{ const h=norm(decodeURIComponent(location.hash||''));
   if(/^[a-z0-9]{4,64}$/.test(h)){ LINK=h; try{ sessionStorage.setItem('hbc',h); }catch(e){} try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} }
   else{ try{ LINK=sessionStorage.getItem('hbc')||''; }catch(e){} }
 }catch(e){}
+/* a link to one דוח (app/?d=…#r=…, ?p=…) that came here for the code: kept for this tab and opened right after the code */
+let DL='';
+try{ const P=new URLSearchParams(location.search); const q=['d','p'].filter(k=>P.get(k)).map(k=>k+'='+encodeURIComponent(P.get(k))).join('&');
+  const h=/^#r=[A-Za-z0-9_-]+$/.test(location.hash||'')?location.hash:'';
+  if(q){ DL='?'+q+h; try{ sessionStorage.setItem('hbdl',DL); }catch(e){} }
+  else{ try{ DL=sessionStorage.getItem('hbdl')||''; }catch(e){} } }catch(e){}
+const toApp=()=>{ const t='app/'+DL; try{ sessionStorage.removeItem('hbdl'); }catch(e){} location.replace(t); };
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 /* free entry: while e/k.json carries "open" and its time is not reached, the site asks no code (set and ended by the build, see README) */
 let OPEN=null;
@@ -63,14 +70,14 @@ async function swReady(){
   await Promise.race([navigator.serviceWorker.ready,wait(6000)]);
   if(!navigator.serviceWorker.controller) await new Promise(r=>{ navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}); setTimeout(r,3000); });
 }
-async function enter(){ await swReady(); if(navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('key-changed'); location.replace('app/'); }
+async function enter(){ await swReady(); if(navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('key-changed'); toApp(); }
 (async()=>{
   const again=/[?&]r=1/.test(location.search);
   if(!('serviceWorker' in navigator)||!window.crypto||!crypto.subtle){ err('הדפדפן הזה לא מתאים. פתחו ב־Safari או Chrome. · Ouvrez avec Safari ou Chrome.'); $('go').disabled=true; return; }
   try{ await swReady(); }catch(e){}
   const why=(location.search.match(/[?&]w=([a-z0-9]+)/)||[])[1]||'';
   const k=await getK(); const bytes=k&&(k instanceof Uint8Array||k instanceof ArrayBuffer);
-  if(!again && k){ location.replace('app/'); return; }
+  if(!again && k){ toApp(); return; }
   if(LINK && why!=='x'){ try{ sessionStorage.removeItem('hbc'); }catch(e){} $('code').value=LINK; go(); return; }
   /* no code asked: a device with no key enters by itself (twice at most in one tab; after that the button does it) */
   if(why!=='x'){ OPEN=await openNow();
